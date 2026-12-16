@@ -63,9 +63,16 @@
 </section>
 
 <section>
+  <div class="row"><div>Presenter tools<small>Headlines behind you, AI vision, air pen, zoom and more</small></div></div>
+  <div class="btns"><button id="remote">Open remote</button><button id="setup">Edit my text</button></div>
+</section>
+
+<section>
   <div class="row"><div>Blur my background<small>Use instead of Meet's blur so effects stay sharp</small></div>
     <label class="switch"><input type="checkbox" id="bgBlur"><span class="slider"></span></label></div>
-  <div class="row"><div>Fix backwards self-view<small>Your preview shows what others see</small></div>
+  <div class="row"><div>Mirror my camera<small>Move and draw naturally; effects read right for everyone. Turn off to hold up real text</small></div>
+    <label class="switch"><input type="checkbox" id="mirror"><span class="slider"></span></label></div>
+  <div class="row" id="unmirrorRow"><div>Fix backwards self-view<small>Your preview shows what others see</small></div>
     <label class="switch"><input type="checkbox" id="unmirror"><span class="slider"></span></label></div>
   <div class="row"><div>Show tracking (debug)<small>Others will see this too</small></div>
     <label class="switch"><input type="checkbox" id="debug"><span class="slider"></span></label></div>
@@ -75,7 +82,7 @@
 
 <footer class="dim">
   Keyboard backups in the call tab: <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> snap,
-  <kbd>C</kbd> cinema, <kbd>M</kbd> rain, <kbd>F</kbd> facepalm.<br>
+  <kbd>C</kbd> cinema, <kbd>M</kbd> rain, <kbd>F</kbd> facepalm, <kbd>X</kbd> clear everything.<br>
   Tip: lean out of frame for 2 seconds after your camera turns on so it learns the room behind you.
   <div class="ver" id="ver"></div>
 </footer>

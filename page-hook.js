@@ -19,6 +19,10 @@
   const attr = (n) => document.documentElement && document.documentElement.getAttribute('data-memecam-' + n);
   const enabled = () => attr('enabled') !== '0';
 
+  // Mirror the picture itself, before effects are drawn on it. You then move as
+  // in a mirror, and what you draw or write reads correctly for everyone.
+  const mirrored = () => enabled() && attr('mirror') !== '0';
+
   const origGUM = MediaDevices.prototype.getUserMedia;
   const origTrackClone = MediaStreamTrack.prototype.clone;
   const origTrackStop = MediaStreamTrack.prototype.stop;
@@ -112,7 +116,7 @@
       const timer = setTimeout(() => { pending.delete(id); onFrameTimeout(); resolve(null); }, FRAME_TIMEOUT_MS);
       pending.set(id, (b) => { clearTimeout(timer); timeouts = 0; strikes = 0; resolve(b); });
       let sent = false;
-      try { sent = toEngine({ type: 'frame', id, tid, bitmap: bmp }, [bmp]); } catch (e) { sent = false; }
+      try { sent = toEngine({ type: 'frame', id, tid, bitmap: bmp, sentAt: performance.timeOrigin + performance.now() }, [bmp]); } catch (e) { sent = false; }
       if (!sent) { clearTimeout(timer); pending.delete(id); try { bmp.close(); } catch (e) {} resolve(null); }
     });
   }
@@ -185,6 +189,19 @@
   };
 
   // ------------------------------------------------------------ frame pumps
+  // A copy of the current picture, mirrored if that's switched on.
+  let flipCanvas = null, flipCtx = null;
+  async function grab(source, w, h) {
+    if (!mirrored()) return createImageBitmap(source);
+    if (!flipCanvas || flipCanvas.width !== w || flipCanvas.height !== h) {
+      flipCanvas = new OffscreenCanvas(w, h);
+      flipCtx = flipCanvas.getContext('2d');
+    }
+    flipCtx.setTransform(-1, 0, 0, 1, w, 0);
+    flipCtx.drawImage(source, 0, 0, w, h);
+    return flipCanvas.transferToImageBitmap();
+  }
+
   function pumpInsertable(src, g) {
     const processor = new MediaStreamTrackProcessor({ track: src, maxBufferSize: 1 });
     const generator = new MediaStreamTrackGenerator({ kind: 'video' });
@@ -198,9 +215,12 @@
         if (r.done) break;
         const frame = r.value;
         let out = frame;
-        if (g.wantsEffects() && canUseEngine()) {
+        const w = frame.displayWidth, h = frame.displayHeight;
+        if (g.wantsEffects() && (canUseEngine() || mirrored())) {
           try {
-            const res = await processBitmap(await createImageBitmap(frame), g.tid);
+            let res = canUseEngine() ? await processBitmap(await grab(frame, w, h), g.tid) : null;
+            // No engine (loading, busy or crashed): still mirror, so you never flip mid-call.
+            if (!res && mirrored()) res = await grab(frame, w, h);
             if (res) {
               try { out = new VideoFrame(res, { timestamp: frame.timestamp }); frame.close(); }
               catch (e) { out = frame; }
@@ -240,9 +260,10 @@
           canvas.width = video.videoWidth; canvas.height = video.videoHeight;
         }
         let drawn = false;
-        if (g.wantsEffects() && canUseEngine()) {
+        if (g.wantsEffects() && (canUseEngine() || mirrored())) {
           try {
-            const res = await processBitmap(await createImageBitmap(video), g.tid);
+            let res = canUseEngine() ? await processBitmap(await grab(video, video.videoWidth, video.videoHeight), g.tid) : null;
+            if (!res && mirrored()) res = await grab(video, video.videoWidth, video.videoHeight);
             if (res) { ctx.drawImage(res, 0, 0, canvas.width, canvas.height); res.close(); drawn = true; }
           } catch (e) {}
         }
@@ -292,7 +313,7 @@
     return sign < 0;
   }
   function fixMirrors() {
-    const want = attr('unmirror') !== '0';
+    const want = mirrored() || attr('unmirror') !== '0';
     for (const v of document.querySelectorAll('video')) {
       const so = v.srcObject;
       const ours = want && so && typeof so.getVideoTracks === 'function' && so.getVideoTracks().some((t) => trackGroup.has(t));
@@ -359,7 +380,11 @@
   }
 
   // --------------------------------------------------------- keyboard backups
-  const KEYS = { KeyS: 'snap', KeyC: 'cinema', KeyM: 'rain', KeyF: 'facepalm' };
+  const KEYS = {
+    KeyS: 'snap', KeyC: 'cinema', KeyM: 'rain', KeyF: 'facepalm',
+    KeyT: 'headline', KeyV: 'vision', KeyN: 'points', KeyP: 'prompt',
+    KeyD: 'pen', KeyZ: 'zoom', KeyO: 'orb', KeyX: 'clear',
+  };
   const isEditable = (el) => !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
   window.addEventListener('keydown', (e) => {
     if (!e.altKey || !e.shiftKey || e.ctrlKey || e.metaKey) return;

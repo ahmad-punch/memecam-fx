@@ -44,6 +44,7 @@
     onChanged: { addListener: (f) => listeners.push(f) },
   };
   window.chrome.tabs = { create: ({ url }) => window.open(url) };
+  window.chrome.windows = { create: ({ url, width, height }) => window.open(url, '', `width=${width},height=${height}`) };
 
   if (!new URLSearchParams(location.search).has('fakecam')) return;
 
@@ -66,9 +67,20 @@
       const s = 640 / img.naturalHeight;
       g.drawImage(img, 640 - (img.naturalWidth * s) / 2 + Math.sin(t * 1.3) * 12, 80 + Math.sin(t * 2) * 4, img.naturalWidth * s, 640);
     }
-    requestAnimationFrame(draw);
   }
-  draw();
-  const fake = async () => new MediaStream([canvas.captureStream(30).getVideoTracks()[0]]);
+  // A worker timer keeps 30 fps even when the tab is in the background, so the
+  // speed numbers stay honest. (requestAnimationFrame would drop to about 1.)
+  const ticker = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 1000 / 30)'])));
+  const fake = async () => {
+    const track = new MediaStreamTrackGenerator({ kind: 'video' });
+    const writer = track.writable.getWriter();
+    ticker.addEventListener('message', () => {
+      if (writer.desiredSize <= 0) return;
+      draw();
+      const f = new VideoFrame(canvas, { timestamp: performance.now() * 1000 });
+      writer.write(f).catch(() => f.close());
+    });
+    return new MediaStream([track]);
+  };
   Object.defineProperty(MediaDevices.prototype, 'getUserMedia', { value: fake, writable: true, configurable: true });
 })();

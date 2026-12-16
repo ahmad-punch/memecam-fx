@@ -1,0 +1,40 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MemeCam FX remote</title>
+<link rel="stylesheet" href="popup.css">
+<style>
+  body { width: auto; padding: 12px; }
+  h2 { font-size: 12px; margin: 12px 0 6px; color: var(--dim); font-weight: 600; }
+  h2:first-child { margin-top: 0; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .grid button { padding: 12px 8px; font-weight: 600; text-align: left; }
+  .grid small { display: block; color: var(--dim); font-weight: 400; font-size: 11px; }
+  #clear { width: 100%; margin-top: 12px; padding: 12px; background: var(--accent); color: var(--accentInk); border: 0; font-weight: 700; }
+</style>
+</head>
+<body>
+<h2>Presenter</h2>
+<div class="grid">
+  <button data-do="headline">Headline<small>Next, then off</small></button>
+  <button data-do="prompt">Prompt<small>Next, then off</small></button>
+  <button data-do="vision">AI vision<small>On / off</small></button>
+  <button data-do="points">Finger points<small>Hold up 1–5</small></button>
+  <button data-do="pen">Air pen<small>Point to draw</small></button>
+  <button data-do="zoom">Zoom in<small>On / off</small></button>
+  <button data-do="orb">Energy orb<small>Show both hands</small></button>
+</div>
+<h2>Memes</h2>
+<div class="grid">
+  <button data-do="snap">Vanish<small>And return</small></button>
+  <button data-do="rain">Rain<small>From your pack</small></button>
+  <button data-do="cinema">Cinema<small>On / off</small></button>
+  <button data-do="facepalm">Facepalm<small>On / off</small></button>
+</div>
+<button id="clear" data-do="clear">Clear everything</button>
+<p class="error" id="error" role="alert"></p>
+<script type="module" src="remote.js"></script>
+</body>
+</html>

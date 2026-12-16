@@ -19,17 +19,57 @@
 
   <div class="stage">
     <video id="video" autoplay muted playsinline></video>
+    <div id="cue" class="cue" hidden><b id="cueText"></b><span id="cueSub"></span></div>
     <button id="start" class="primary" hidden>Turn on camera</button>
   </div>
 
-  <div class="controls" aria-label="Trigger effects">
+  <dl class="stats" aria-label="Live speed">
+    <div><dt>Frames per second</dt><dd id="sFps">–</dd></div>
+    <div><dt>Delay added</dt><dd id="sDelay">–</dd></div>
+    <div><dt>Slowest frames</dt><dd id="sWorst">–</dd></div>
+    <div class="wide"><dt>Where the time goes</dt><dd id="sSplit" class="small">–</dd></div>
+  </dl>
+
+  <div class="controls" aria-label="Meme effects">
     <button data-key="KeyS">Snap (vanish / return)</button>
     <button data-key="KeyM">Rain</button>
     <button data-key="KeyC">Cinema on/off</button>
     <button data-key="KeyF">Facepalm on/off</button>
+    <button data-key="KeyX">Clear everything</button>
   </div>
 
-  <section class="how">
+  <section class="card">
+    <h2>Accuracy test</h2>
+    <p>About two minutes. Follow the cues on the video: it counts which gestures were caught, how quickly, and whether normal talking sets anything off. Effects stay off during the test.</p>
+    <button id="test" class="primary" disabled>Start test</button>
+    <div id="results" hidden>
+      <table><thead><tr><th>Gesture</th><th>Caught</th><th>Time from cue</th></tr></thead><tbody id="rows"></tbody></table>
+      <p id="false"></p>
+      <p id="advice"></p>
+    </div>
+  </section>
+
+  <section class="card" id="presenter">
+    <h2>Presenter tools</h2>
+    <p>For talks and teaching. Each one is off until you turn it on. <kbd>Alt</kbd>+<kbd>Shift</kbd>+the letter works in the call tab; use the remote (toolbar icon) when your slides are in front.</p>
+    <div class="controls">
+      <button data-key="KeyT"><kbd>T</kbd> Headline behind you</button>
+      <button data-key="KeyP"><kbd>P</kbd> Typed prompt</button>
+      <button data-key="KeyV"><kbd>V</kbd> AI vision</button>
+      <button data-key="KeyN"><kbd>N</kbd> Finger points</button>
+      <button data-key="KeyD"><kbd>D</kbd> Air pen</button>
+      <button data-key="KeyZ"><kbd>Z</kbd> Zoom in</button>
+      <button data-key="KeyO"><kbd>O</kbd> Energy orb</button>
+    </div>
+    <div class="fields">
+      <label>Headlines, one per line<textarea id="headlines" rows="5"></textarea></label>
+      <label>Finger points: line 1 = one finger<textarea id="points" rows="5"></textarea></label>
+      <label class="wide">Prompts, one per line<textarea id="prompts" rows="4"></textarea></label>
+    </div>
+    <p id="saved" role="status">Changes save as you type.</p>
+  </section>
+
+  <section class="card">
     <h2>Gestures</h2>
     <ul>
       <li><b>Snap</b> your fingers: you turn to dust. Snap again to come back.</li>
@@ -41,5 +81,6 @@
   </section>
 </main>
 <script src="preview.js"></script>
+<script type="module" src="lab.js"></script>
 </body>
 </html>

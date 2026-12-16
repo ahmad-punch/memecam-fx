@@ -35,6 +35,37 @@ Already have Meet open? Reload that tab once.
 - **Background blur:** turn Meet's own blur **off** and use *Blur my background* in the popup instead. Meet blurs after the effects, so it would smear them.
 - **Keyboard backups** (click the call tab first): `Alt+Shift+S` snap · `Alt+Shift+M` rain · `Alt+Shift+C` cinema · `Alt+Shift+F` facepalm. On a Mac, `Alt` is `Option`.
 - **Your own memes:** the popup's *Change…* buttons let you use any picture for cinema mode or facepalm. A picture with a face in it gets your live face swapped in.
+- **Mirror my camera** (popup, on by default): your picture is mirrored before effects are added, so you move and draw as in a mirror while captions and drawings read correctly for everyone. Real text in the room, like a T-shirt or a book, comes out backwards; switch it off while you hold something up to read.
+
+## Presenter tools
+
+For talks, demos and training. Each one is **off until you turn it on**, so nothing surprises people who only want the memes.
+
+| Key (`Alt+Shift+`) | Effect | How it works |
+|---|---|---|
+| `T` | **Headline behind you** | Giant text between you and your room. Each press shows your next headline, then turns off. |
+| `P` | **Typed prompt** | A prompt types itself along the bottom. Good for "weak prompt, better prompt". |
+| `V` | **AI vision** | Shows the face, hands and body the AI is tracking, live. |
+| `N` | **Finger points** | Hold up 1 to 5 fingers, still for half a second, and that talking point pops up. |
+| `D` | **Air pen** | Point with one finger to draw. Close or open your hand to lift the pen. Lines fade after 8 seconds. |
+| `Z` | **Zoom in** | Punches in on your face and follows you. |
+| `O` | **Energy orb** | Energy between your hands. Pull them apart to make it bigger. |
+| `X` | **Clear everything** | Turns every effect off and brings you back if you vanished. |
+
+**Set your text:** popup → *Edit my text*. Headlines, finger points and prompts save as you type.
+
+**Use the remote:** popup → *Open remote*. Keys only work while the call tab is in front, so the remote is what you want when you're showing slides. Keep it on your own screen, outside the window you share.
+
+**Be seen:** people see these on your camera, which shrinks to a small tile while you share your screen. Stop sharing, or ask people to pin you, for the big moments.
+
+## Test speed and accuracy
+
+Click the toolbar icon, then **Try it**. Under the video you get live numbers:
+
+- **Frames per second:** 24 or more looks smooth.
+- **Delay added:** under about 40 ms nobody notices. If it's higher, close heavy tabs and plug in your charger.
+
+**Start test** runs a two-minute accuracy check: it calls out gestures, times how fast each is caught, counts false alarms while you talk, and suggests a snap sensitivity. Run it in the room, light and seat you'll present from.
 
 ## Updating
 
@@ -53,7 +84,8 @@ Download the new zip and unzip it **over the same folder**, replacing the files.
 |---|---|
 | No effects at all | Reload the Meet tab. Check *Effects on* in the popup. Open **Try it** to rule out the call site. |
 | Turned *Effects on* back on but nothing happens | Turn your camera off and on in the call, or reload the tab. |
-| Text looks backwards to me | Keep *Fix backwards self-view* on. Your preview then shows what everyone else sees. |
+| Captions look backwards to me | Keep *Mirror my camera* on. Your preview then shows what everyone else sees. |
+| Text on my shirt or a book looks backwards to others | Switch *Mirror my camera* off while you show it. |
 | Video gets choppy | Close other heavy tabs. Older laptops without a graphics chip struggle with the tracking. MemeCam FX automatically sends your plain camera for a moment if it can't keep up. |
 | Snaps don't register | Use more light, keep your hand fully in frame, set sensitivity to *High*, or switch on *Show tracking (debug)* to watch what it sees. Others see the debug view too, so turn it off afterwards. |
 
@@ -65,9 +97,9 @@ Download the new zip and unzip it **over the same folder**, replacing the files.
 manifest.json      extension definition (MV3)
 page-hook.js       runs in the call page: wraps getUserMedia, pipes camera frames to the engine
 content.js         creates the hidden engine iframe, passes settings to page-hook.js
-engine/            effects engine (MediaPipe tracking, dust, rain, cinema, facepalm)
-popup/             toolbar popup with brand-pack picker
-preview/           "Try it" page
+engine/            effects engine (MediaPipe tracking, dust, rain, cinema, facepalm) + presenter.js
+popup/             toolbar popup with brand-pack picker, and the remote window
+preview/           "Try it" page: speed numbers, accuracy test, presenter text
 packs/             brand packs + packs.js loader
 lib/, models/      MediaPipe Tasks Vision runtime and models (bundled, offline)
 dev/               local test server + chrome.* shim (not shipped)

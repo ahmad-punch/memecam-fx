@@ -19,6 +19,7 @@ section { padding: 10px 16px; border-bottom: 1px solid var(--line); }
 .pack .row { padding: 0; }
 .pack .dim { margin-top: 6px; }
 .row { display: flex; align-items: center; justify-content: space-between; padding: 6px 0; gap: 12px; }
+.row[hidden] { display: none; }
 .row small { display: block; color: var(--dim); font-size: 11.5px; }
 .swatches { display: flex; gap: 4px; }
 .swatches span { width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--line); }

@@ -12,12 +12,12 @@
   const flag = (name, v) => root && root.setAttribute('data-memecam-' + name, v === false ? '0' : '1');
   try {
     root.setAttribute('data-memecam-origin', new URL(chrome.runtime.getURL('')).origin);
-    chrome.storage.local.get({ enabled: true, unmirror: true, snap: true }, (s) => {
-      flag('enabled', s.enabled); flag('unmirror', s.unmirror); flag('snap', s.snap);
+    chrome.storage.local.get({ enabled: true, unmirror: true, mirror: true, snap: true }, (s) => {
+      flag('enabled', s.enabled); flag('unmirror', s.unmirror); flag('mirror', s.mirror); flag('snap', s.snap);
     });
     chrome.storage.onChanged.addListener((ch, area) => {
       if (area !== 'local') return;
-      for (const k of ['enabled', 'unmirror', 'snap']) if (ch[k]) flag(k, ch[k].newValue);
+      for (const k of ['enabled', 'unmirror', 'mirror', 'snap']) if (ch[k]) flag(k, ch[k].newValue);
     });
   } catch (e) { /* extension was reloaded or removed; the page hook passes video through */ }
 

@@ -2,10 +2,10 @@ import { listPacks, DEFAULT_PACK } from '../packs/packs.js';
 
 const DEFAULTS = {
   enabled: true, snap: true, rain: true, cinema: true, facepalm: true,
-  bgBlur: false, unmirror: true, debug: false, sensitivity: 'normal',
+  bgBlur: false, mirror: true, unmirror: true, debug: false, sensitivity: 'normal',
   pack: DEFAULT_PACK, cinemaImage: null, palmImage: null,
 };
-const TOGGLES = ['enabled', 'snap', 'rain', 'cinema', 'facepalm', 'bgBlur', 'unmirror', 'debug'];
+const TOGGLES = ['enabled', 'snap', 'rain', 'cinema', 'facepalm', 'bgBlur', 'mirror', 'unmirror', 'debug'];
 const MAX_SIDE = 900;
 
 const $ = (id) => document.getElementById(id);
@@ -112,21 +112,30 @@ async function main() {
     render();
   });
 
+  // Mirroring already makes your self-view match what others see.
+  const showUnmirror = () => { $('unmirrorRow').hidden = $('mirror').checked; };
   for (const k of TOGGLES) {
     $(k).checked = !!state[k];
     $(k).addEventListener('change', async () => {
       const v = $(k).checked;
       await save({ [k]: v });
+      if (k === 'mirror') showUnmirror();
       // Turning effects back on only reaches a camera that starts after this.
       if (k === 'enabled') $('rejoin').style.display = v && !state.enabled ? 'block' : 'none';
     });
   }
+  showUnmirror();
   $('sensitivity').value = state.sensitivity;
   $('sensitivity').addEventListener('change', () => save({ sensitivity: $('sensitivity').value }));
 
   wirePicture('cinemaImage', 'cinemaPick', 'cinemaClear', 'cinemaFile');
   wirePicture('palmImage', 'palmPick', 'palmClear', 'palmFile');
   $('try').addEventListener('click', () => chrome.tabs.create({ url: chrome.runtime.getURL('preview/preview.html') }));
+
+  $('setup').addEventListener('click', () => chrome.tabs.create({ url: chrome.runtime.getURL('preview/preview.html#presenter') }));
+  $('remote').addEventListener('click', () => chrome.windows.create({
+    url: chrome.runtime.getURL('popup/remote.html'), type: 'popup', width: 300, height: 560,
+  }));
 
   render();
 }

@@ -3,6 +3,7 @@
 // Receives camera frames from the page hook and returns processed frames.
 import { FilesetResolver, HandLandmarker, PoseLandmarker, FaceLandmarker } from '../lib/vision_bundle.mjs';
 import { loadPack, DEFAULT_PACK } from '../packs/packs.js';
+import { createPresenter, PRESENTER_TEXT } from './presenter.js';
 
 const TAG = '[MemeCam FX]';
 const PARENT_ORIGIN = (location.ancestorOrigins && location.ancestorOrigins[0]) || '*';
@@ -12,7 +13,9 @@ const settings = {
   enabled: true, snap: true, rain: true, cinema: true, facepalm: true,
   bgBlur: false, debug: false, sensitivity: 'normal',
   pack: DEFAULT_PACK, cinemaImage: null, palmImage: null,
+  ...PRESENTER_TEXT,
 };
+const presenter = createPresenter(settings);
 
 const SENS = {
   low:    { pinch: 0.38, curl: 0.16 },
@@ -127,6 +130,8 @@ async function loadSettings() {
   chrome.storage.onChanged.addListener((ch, area) => {
     if (area !== 'local') return;
     for (const k of Object.keys(ch)) if (k in settings) settings[k] = ch[k].newValue;
+    // Buttons in the remote window; they work whichever tab is in front.
+    if (ready && ch.remote && ch.remote.newValue) runAction(ch.remote.newValue.action);
     if (!ready) return;   // init() loads everything once the models are up
     if (ch.pack) applyPack();
     else {
@@ -357,6 +362,17 @@ function drawBase(frame) {
   t.drawImage(C.loose, 0, 0, W, H);
   t.globalCompositeOperation = 'source-over';
   o.drawImage(C.tmp, 0, 0);
+}
+
+// You, cut out and placed back on top of whatever was just drawn.
+function drawPersonOver(frame) {
+  const t = C.tmpCtx;
+  t.globalCompositeOperation = 'copy';
+  t.drawImage(frame, 0, 0, W, H);
+  t.globalCompositeOperation = 'destination-in';
+  t.drawImage(C.mask, 0, 0, W, H);
+  t.globalCompositeOperation = 'source-over';
+  C.outCtx.drawImage(C.tmp, 0, 0);
 }
 
 function drawPersonRemoved() {
@@ -621,6 +637,7 @@ let lastAudioSpike = -1e9;
 const DOUBLE_SNAP_MS = 900;
 
 function onSnapEvent(now) {
+  if (testMode) return report('snap');
   // With rain on, wait briefly to see if a second snap follows.
   if (settings.rain !== false) {
     if (pendingSnapT > 0 && now - pendingSnapT < DOUBLE_SNAP_MS) {
@@ -711,10 +728,10 @@ function detectSnap(hr, now) {
   return fired;
 }
 
-let cinemaOn = false, cinemaManual = false, condSince = 0, lastCond = -1e9, cinemaC = 0, cinemaShownAt = 0;
+let cinemaOn = false, cinemaManual = false, condSince = 0, lastCond = -1e9, cinemaC = 0, cinemaShownAt = 0, cinemaWas = false;
 
 // ---- facepalm: a hand over your eyes/forehead
-let palmOn = false, palmSince = 0, palmLast = -1e9, palmC = 0, palmManual = false, lastPoseLm = null;
+let palmOn = false, palmSince = 0, palmLast = -1e9, palmC = 0, palmManual = false, palmWas = false, lastPoseLm = null;
 
 function facepalmCond(hr) {
   const pl = lastPoseLm;
@@ -745,7 +762,9 @@ function updateFacepalm(hr, now, dt, cinemaTarget) {
     palmSince = 0;
     if (palmOn && now - palmLast > 900) palmOn = false;
   }
-  const target = (palmOn || palmManual) && palmBmp && state === 'visible' && settings.facepalm !== false ? 1 : 0;
+  if (palmOn && !palmWas) report('facepalm');
+  palmWas = palmOn;
+  const target = !testMode && (palmOn || palmManual) && palmBmp && state === 'visible' && settings.facepalm !== false ? 1 : 0;
   const rate = target ? 5 : 3;
   palmC += Math.sign(target - palmC) * Math.min(Math.abs(target - palmC), dt * rate);
   dbg.palmInfo = cond ? 'facepalm!' : '';
@@ -789,7 +808,7 @@ function handsUpByHands(hr) {
 function updateCinema(hr, poseLm, now, dt) {
   // Pose only runs on some frames; on the others keep the last decision.
   const poseUp = poseLm ? handsUpByPose(poseLm) : (now - lastCond < 120);
-  const cond = settings.cinema !== false && (poseUp || handsUpByHands(hr));
+  const cond = settings.cinema !== false && !presenter.on.orb && (poseUp || handsUpByHands(hr));
   dbg.cinemaInfo = cond ? 'hands up!' : '';
   if (cond) {
     if (!condSince) condSince = now;
@@ -799,7 +818,9 @@ function updateCinema(hr, poseLm, now, dt) {
     condSince = 0;
     if (cinemaOn && now - lastCond > 1100) cinemaOn = false;
   }
-  const target = (cinemaOn || cinemaManual) && state === 'visible' && settings.cinema !== false ? 1 : 0;
+  if (cinemaOn && !cinemaWas) report('cinema');
+  cinemaWas = cinemaOn;
+  const target = !testMode && (cinemaOn || cinemaManual) && state === 'visible' && settings.cinema !== false ? 1 : 0;
   if (target && cinemaC < 0.01) cinemaShownAt = now;
   const rate = target ? 5 : 3;
   cinemaC += Math.sign(target - cinemaC) * Math.min(Math.abs(target - cinemaC), dt * rate);
@@ -808,6 +829,32 @@ function updateCinema(hr, poseLm, now, dt) {
 
 // ------------------------------------------------------------------ cinema overlay
 function easeOutBack(t) { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); }
+
+// The face model only sees faces that fill a good part of its picture, so it
+// gets a close-up of your head (found by the body model), not the whole frame.
+let faceBox = null;
+function trackFace(frame, ts) {
+  const b = lastPoseLm;
+  let src = C.ml, box = null;
+  if (b) {
+    const ears = Math.hypot((b[7].x - b[8].x) * W, (b[7].y - b[8].y) * H);
+    const eyes = Math.hypot((b[2].x - b[5].x) * W, (b[2].y - b[5].y) * H);
+    const size = Math.max(ears * 2.6, eyes * 5, H * 0.12);
+    const x = b[0].x * W, y = b[0].y * H;
+    // Keep the same close-up while you stay inside it; a jumpy one hurts tracking.
+    if (!faceBox || Math.hypot(x - faceBox.x, y - faceBox.y) > size * 0.12 || Math.abs(size / faceBox.size - 1) > 0.2) faceBox = { x, y, size };
+    box = faceBox;
+    const f = C.faceCtx || makeCanvas('face', 256, 256);
+    f.fillStyle = '#000'; f.fillRect(0, 0, 256, 256);
+    f.drawImage(frame, box.x - box.size / 2, box.y - box.size / 2, box.size, box.size, 0, 0, 256, 256);
+    src = C.face;
+  } else faceBox = null;
+  const r = faceLive.detectForVideo(src, ts);
+  const lm = r.faceLandmarks && r.faceLandmarks[0];
+  if (!lm) return null;
+  if (!box) return lm;
+  return lm.map((p) => ({ x: (box.x + (p.x - 0.5) * box.size) / W, y: (box.y + (p.y - 0.5) * box.size) / H, z: p.z }));
+}
 
 let liveFace = null, liveFaceT = 0, liveGray = 0.5, grayFrame = 0;
 
@@ -1030,6 +1077,43 @@ let keySnap = false, keyRain = false;
 // engine; the other passes through untouched instead of thrashing the setup.
 let ownerTid = 0, ownerSeen = -1e9;
 
+// Speed numbers and the accuracy test on the preview page.
+let testMode = false, statsOn = false, statsAt = 0, timings = [];
+const cost = { hand: 0, pose: 0, face: 0 };
+function report(name) { if (testMode) post({ type: 'event', name }); }
+function timed(key, fn) {
+  const t = performance.now();
+  const r = fn();
+  cost[key] += performance.now() - t;
+  return r;
+}
+function recordFrame(total, queued) {
+  timings.push({ total, queued, ...cost });
+  const now = performance.now();
+  if (now - statsAt < 1000) return;
+  const n = timings.length, avg = (k) => timings.reduce((s, t) => s + t[k], 0) / n;
+  const all = timings.map((t) => t.total + t.queued).sort((a, b) => a - b);
+  post({
+    type: 'stats', fps: n / ((now - statsAt) / 1000), delay: avg('total') + avg('queued'), worst: all[Math.min(n - 1, Math.floor(n * 0.95))],
+    hand: avg('hand'), pose: avg('pose'), face: avg('face'), other: avg('total') - avg('hand') - avg('pose') - avg('face'),
+    size: `${W}×${H}`,
+  });
+  timings = []; statsAt = now;
+}
+
+function runAction(a) {
+  if (a === 'snap') keySnap = true;
+  else if (a === 'cinema') cinemaManual = !cinemaManual;
+  else if (a === 'rain') keyRain = true;
+  else if (a === 'facepalm') palmManual = !palmManual;
+  else if (a === 'clear') {
+    presenter.clear();
+    cinemaManual = cinemaOn = palmManual = palmOn = false;
+    bills = []; rainSpawnUntil = 0; pendingSnapT = -1;
+    if (state === 'gone') keySnap = true;   // bring you back
+  } else presenter.action(a, performance.now());
+}
+
 function passThrough(id, bmp) { post({ type: 'result', id, bitmap: bmp }, [bmp]); }
 
 function processFrame(id, tid, bmp) {
@@ -1054,11 +1138,11 @@ function processFrame(id, tid, bmp) {
   const ts = Math.max(now, lastTs + 1);
   lastTs = ts;
 
-  const hr = hand.detectForVideo(C.ml, ts);
+  const hr = timed('hand', () => hand.detectForVideo(C.ml, ts));
 
   let poseLm = null;
-  if (state !== 'visible' || frameNo % 2 === 0 || bgFrames < 15 || pendingSnapT > 0 || settings.bgBlur) {
-    const pr = pose.detectForVideo(C.ml, ts);
+  if (state !== 'visible' || frameNo % 2 === 0 || bgFrames < 15 || pendingSnapT > 0 || settings.bgBlur || presenter.headline) {
+    const pr = timed('pose', () => pose.detectForVideo(C.ml, ts));
     poseLm = (pr.landmarks && pr.landmarks[0]) || null;
     lastPoseLm = poseLm;
     const masks = pr.segmentationMasks || [];
@@ -1067,7 +1151,8 @@ function processFrame(id, tid, bmp) {
     learnBackground(bmp);
   }
 
-  if (detectSnap(hr, now)) onSnapEvent(now);
+  // A pointing hand often rests thumb on middle finger, which looks like a snap.
+  if (detectSnap(hr, now) && !presenter.on.pen) onSnapEvent(now);
   if (keySnap) { keySnap = false; snapNow = true; }
   if (keyRain) { keyRain = false; startRain(now); }
   if (pendingSnapT > 0 && now - pendingSnapT >= DOUBLE_SNAP_MS) { pendingSnapT = -1; snapNow = true; }
@@ -1078,18 +1163,23 @@ function processFrame(id, tid, bmp) {
   advanceState(now);
   updateRain(now, dt);
 
-  // Face tracking only while the face-swap is showing.
+  // Face tracking only while something on screen needs it.
+  let faceLm = null;
   const swap = memeBmp && memeFace;
-  if (swap && (cinemaTarget || cinemaC > 0.001)) {
-    const fr = faceLive.detectForVideo(C.ml, ts);
-    const lm = fr.faceLandmarks && fr.faceLandmarks[0];
+  if ((swap && (cinemaTarget || cinemaC > 0.001)) || presenter.on.vision) {
+    const lm = faceLm = timed('face', () => trackFace(bmp, ts));
     if (lm) {
       liveFace = faceKeyPoints(lm); liveFaceT = now;
       if (grayFrame++ % 8 === 0) liveGray = sampleGray(C.ml, liveFace, MW, MH);
     } else if (now - liveFaceT > 600) liveFace = null;
   }
 
-  const active = state !== 'visible' || cinemaC > 0.001 || palmC > 0.001 || bills.length || settings.debug || settings.bgBlur;
+  const fingers = presenter.update({
+    W, H, now, dt, hands: hr.landmarks || [], body: lastPoseLm, face: faceLm, theme: pack && pack.theme,
+  });
+  if (fingers) report('fingers' + fingers);
+
+  const active = presenter.active || state !== 'visible' || cinemaC > 0.001 || palmC > 0.001 || bills.length || settings.debug || settings.bgBlur;
   if (!active) return passThrough(id, bmp);
 
   const o = C.outCtx;
@@ -1107,11 +1197,29 @@ function processFrame(id, tid, bmp) {
       drawDust(f);
     }
   }
+  if (presenter.headline && (state === 'visible' || state === 'gone')) {
+    presenter.drawHeadline(o, now);
+    if (state === 'visible') drawPersonOver(bmp);
+  }
+  if (state === 'visible') {
+    if (presenter.on.vision) presenter.drawVision(o, now, fps);
+    if (presenter.on.orb) presenter.drawOrb(o);
+  }
+  if (presenter.on.pen) presenter.drawPen(o, now);
+  const zr = presenter.zoomRect();
+  if (zr) {
+    C.tmpCtx.globalCompositeOperation = 'copy';
+    C.tmpCtx.drawImage(C.out, 0, 0);
+    C.tmpCtx.globalCompositeOperation = 'source-over';
+    o.drawImage(C.tmp, zr.x, zr.y, zr.w, zr.h, 0, 0, W, H);
+  }
   if (cinemaC > 0.001) {
     if (swap) drawMemeSwap(bmp, cinemaC);
     else drawCinema(cinemaC, now);
   }
   if (palmC > 0.001 && palmBmp) drawPalmMeme(palmC);
+  presenter.drawPrompt(o, now);
+  presenter.drawCard(o, now);
   if (bills.length) drawRain();
   if (settings.debug) drawDebug(fps);
 
@@ -1127,8 +1235,11 @@ window.addEventListener('message', (e) => {
   if (!d || d.__memecam !== 1) return;
   if (d.type === 'frame') {
     if (!d.bitmap) return;
+    const t0 = performance.now();
+    cost.hand = cost.pose = cost.face = 0;
     try {
       processFrame(d.id, d.tid | 0, d.bitmap);
+      if (statsOn && ready) recordFrame(performance.now() - t0, d.sentAt ? Math.max(0, performance.timeOrigin + t0 - d.sentAt) : 0);
     } catch (err) {
       if (errCount++ < 5) console.error(TAG, err);
       // Hand the frame back untouched; if it was already consumed, send an
@@ -1137,10 +1248,12 @@ window.addEventListener('message', (e) => {
       catch (_) { post({ type: 'result', id: d.id }); }
     }
   } else if (d.type === 'key') {
-    if (d.action === 'snap') keySnap = true;
-    if (d.action === 'cinema') cinemaManual = !cinemaManual;
-    if (d.action === 'rain') keyRain = true;
-    if (d.action === 'facepalm') palmManual = !palmManual;
+    runAction(d.action);
+  } else if (d.type === 'stats') {
+    statsOn = !!d.on; statsAt = performance.now(); timings = [];
+  } else if (d.type === 'test') {
+    testMode = !!d.on;
+    if (testMode) runAction('clear');
   } else if (d.type === 'audioSpike') {
     lastAudioSpike = performance.now();
   }
