@@ -1,6 +1,7 @@
 // Effects engine. Runs inside a hidden extension iframe, so MediaPipe's
 // WebAssembly is never blocked by the call site's security policy.
 // Receives camera frames from the page hook and returns processed frames.
+import './quiet.js';
 import { FilesetResolver, HandLandmarker, PoseLandmarker, FaceLandmarker } from '../lib/vision_bundle.mjs';
 import { loadPack, DEFAULT_PACK } from '../packs/packs.js';
 import { createPresenter, PRESENTER_TEXT } from './presenter.js';
